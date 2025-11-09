@@ -1,0 +1,184 @@
+--[[
+    Minh_Hub + AutoJump + BunnyHop + Infinite Slide
+    Fixed for KRNL Mobile (Rayfield visible)
+    Sgod © 2025
+]]
+
+-- ===== Rayfield UI loader =====
+getgenv().RayfieldParent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+-- ===== Main Window =====
+local Window = Rayfield:CreateWindow({
+    Name = "Minh_Hub",
+    LoadingTitle = "Evade v2 Rewritten",
+    LoadingSubtitle = "Credits: (Sgod) - Sea Journeys Advanced Development",
+    Theme = "Light",
+    ShowText = "Minh GUI",
+    Icon = 105495960707973,
+    ConfigurationSaving = {
+        Enabled = true,
+        FolderName = "GODMINH",
+        FileName = "EvadeConfig"
+    },
+    Discord = {
+        Enabled = true,
+        Invite = "6UaRDjBY42",
+        RememberJoins = true
+    },
+    KeySystem = false
+})
+
+-- ===== Tabs =====
+local MainTab = Window:CreateTab("Main")
+local VisualsTab = Window:CreateTab("Visuals")
+local MiscTab = Window:CreateTab("Misc")
+
+-- ===== Global Variables =====
+getgenv().autoJumpEnabled = false
+getgenv().bhopMode = "Acceleration"
+getgenv().bhopAccelValue = -0.1
+local autoJumpConn
+
+local infiniteSlideEnabled = false
+local slideFrictionValue = -8
+local slideConnection
+local cachedTables
+local plrModel
+
+-- ===== Functions =====
+-- AutoJump
+local function startAutoJump()
+    if autoJumpConn then return end
+    autoJumpConn = game:GetService("RunService").Heartbeat:Connect(function()
+        if not getgenv().autoJumpEnabled then return end
+        local plr = game.Players.LocalPlayer
+        local char = plr.Character
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum then return end
+        if hum.FloorMaterial ~= Enum.Material.Air then
+            hum.Jump = true
+        end
+    end)
+end
+
+local function stopAutoJump()
+    if autoJumpConn then
+        autoJumpConn:Disconnect()
+        autoJumpConn = nil
+    end
+end
+
+-- Infinite Slide
+local function hasAllKeys(tbl)
+    local keys = {
+        "Friction","AirStrafeAcceleration","JumpHeight","RunDeaccel",
+        "JumpSpeedMultiplier","JumpCap","SprintCap","WalkSpeedMultiplier",
+        "BhopEnabled","Speed","AirAcceleration","RunAccel","SprintAcceleration"
+    }
+    if type(tbl) ~= "table" then return false end
+    for _, k in ipairs(keys) do if rawget(tbl,k)==nil then return false end end
+    return true
+end
+
+local function setFriction(value)
+    if not cachedTables then return end
+    for _, t in ipairs(cachedTables) do
+        pcall(function() t.Friction = value end)
+    end
+end
+
+local function updatePlayerModel()
+    local GameFolder = workspace:FindFirstChild("Game")
+    local PlayersFolder = GameFolder and GameFolder:FindFirstChild("Players")
+    if PlayersFolder then
+        plrModel = PlayersFolder:FindFirstChild(game.Players.LocalPlayer.Name)
+    else
+        plrModel = nil
+    end
+end
+
+local function onSlideHeartbeat()
+    if not plrModel then setFriction(5); return end
+    local success, currentState = pcall(function() return plrModel:GetAttribute("State") end)
+    if success and currentState then
+        if currentState == "Slide" then
+            pcall(function() plrModel:SetAttribute("State", "EmotingSlide") end)
+        elseif currentState == "EmotingSlide" then
+            setFriction(slideFrictionValue)
+        else
+            setFriction(5)
+        end
+    else
+        setFriction(5)
+    end
+end
+
+-- ===== GUI Toggles =====
+-- AutoJump Toggle
+MainTab:CreateToggle({
+    Name = "Auto Jump",
+    CurrentValue = false,
+    Flag = "AutoJumpToggle",
+    Callback = function(state)
+        getgenv().autoJumpEnabled = state
+        if state then
+            startAutoJump()
+        else
+            stopAutoJump()
+        end
+    end
+})
+
+-- Bunny Hop Mode Dropdown
+MainTab:CreateDropdown({
+    Name = "Bunny Hop Mode",
+    Options = {"Acceleration", "No Acceleration"},
+    CurrentOption = {"Acceleration"},
+    MultipleOptions = false,
+    Flag = "BhopModeDropdown",
+    Callback = function(opt)
+        getgenv().bhopMode = opt[1]
+    end
+})
+
+-- Infinite Slide Toggle
+MainTab:CreateToggle({
+    Name = "Infinite Slide",
+    CurrentValue = false,
+    Flag = "InfiniteSlideToggle",
+    Callback = function(state)
+        infiniteSlideEnabled = state
+        if state then
+            cachedTables = {}
+            for _, obj in ipairs(getgc(true)) do
+                local success, result = pcall(function()
+                    if hasAllKeys(obj) then return obj end
+                end)
+                if success and result then table.insert(cachedTables,result) end
+            end
+            updatePlayerModel()
+            slideConnection = game:GetService("RunService").Heartbeat:Connect(onSlideHeartbeat)
+            game.Players.LocalPlayer.CharacterAdded:Connect(function()
+                task.wait(0.1)
+                updatePlayerModel()
+            end)
+        else
+            cachedTables = nil
+            plrModel = nil
+            if slideConnection then
+                slideConnection:Disconnect()
+                slideConnection = nil
+            end
+            setFriction(5)
+        end
+    end
+})
+
+-- ===== Notify GUI loaded =====
+Rayfield:Notify({
+    Title = "Minh_Hub",
+    Content = "✅ GUI đã load thành công trên KRNL Mobile!",
+    Duration = 5
+})
